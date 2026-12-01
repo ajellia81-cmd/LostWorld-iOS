@@ -469,8 +469,20 @@ void main() {
                 front = front_layer(vec2(min(from_right, 495.5) / 496.0, q.y));
             else
                 front = vec4(0.0);
-        } else {
+        } else if (q.x >= 0.0 && q.x <= 1.0) {
             front = front_layer(q);
+        } else {
+            // Beside the 4:3 screen the front layers' outermost column is
+            // repeated only where the row is one colour at that edge (a fade,
+            // a band across the screen): not the edge of a picture that stops
+            // there (the TOTAL SCORE's ranking boxes were drawn out into bars)
+            int y = clamp(int(q.y * float(SIZE_2D.y)), 0, SIZE_2D.y - 1);
+            bool left = q.x < 0.0;
+            int e = left ? 0 : SIZE_2D.x - 1, d = left ? 1 : -1;
+            vec4 a = texelFetch(layer2d_front, ivec2(e, y), 0), b = texelFetch(layer2d_front, ivec2(e + 4 * d, y), 0),
+                 c8 = texelFetch(layer2d_front, ivec2(e + 12 * d, y), 0);
+            bool even = all(lessThan(abs(a - b), vec4(0.02))) && all(lessThan(abs(a - c8), vec4(0.02)));
+            front = even ? front_layer(q) : vec4(0.0);
         }
         if (behind) {
             // The original's scroll fog veils the 2D layers behind the 3D image
