@@ -746,9 +746,11 @@ std::vector<Frontend::Item> Frontend::items() const {
                     {RETRY, L"RETRY FIGHT", L"", L"Start this boss fight again"},
                     {BOSS_LIST, L"BOSS LIST", L"", L"Pick another boss, or go back to the main menu"},
                     {SETTINGS, L"SETTINGS", L"", L"Display, sound and graphics"},
+                    {SNAPSHOT, L"SNAPSHOT (TEST)", L"", L"Saves the scene of the paused moment to out/snap for checking"},
                     {QUIT_TO_MENU, L"QUIT TO MAIN MENU", L"", L"Leave this game and go back to the main menu"}};
         return {{RESUME, L"RESUME", L"", L"Back to the game"},
                 {SETTINGS, L"SETTINGS", L"", L"Display, sound and graphics"},
+                {SNAPSHOT, L"SNAPSHOT (TEST)", L"", L"Saves the scene of the paused moment to out/snap for checking"},
                 {QUIT_TO_MENU, L"QUIT TO MAIN MENU", L"", L"Leave this game and go back to the main menu"}};
     case Screen::Boss: {
         std::vector<Item> list;
@@ -895,6 +897,7 @@ void Frontend::activate(const Item& it, int dir) {
     }
     case COFFEE: open_coffee(); break;
     case QUIT_TO_MENU: push(Action::QuitToMenu); break;
+    case SNAPSHOT: push(Action::Snapshot); break;
     case CLASSIC: open(Screen::Classic); selected_ = random_spawns ? 1 : 0; break;
     case ARCADE: random_spawns = false; push(Action::StartArcade); break;
     case RANDOM:   // the weather first

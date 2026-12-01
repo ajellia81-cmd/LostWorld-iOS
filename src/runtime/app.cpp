@@ -850,6 +850,7 @@ struct App {
     TextHD text;   // menus, captions and score drawn from vector fonts
     std::atomic<bool> capture_2d{false};   // F12 / --shot: the next 2D composition is saved
     bool f12_was_down = false, f9_was_down = false;
+    bool snapshot_asked = false;   // the pause menu's SNAPSHOT (TEST)
     R3DScene own_scene;   // built on this thread (no interpolation)
     const R3DScene* scene = &own_scene;
     Layers2D own_layers;   // composed on this thread (no 3D, or no interpolation)
@@ -1830,6 +1831,7 @@ void App::handle_menu_actions() {
             frontend.boss_mode = false;
             frontend.open(Frontend::Screen::Main);
             break;
+        case Frontend::Action::Snapshot: snapshot_asked = true; break;   // (iOS testing: the pause menu's)
         case Frontend::Action::QuitToMenu:   // from the pause menu of any mode
             boss_pending = -1;
             cancel_arcade_entry();
@@ -2232,7 +2234,8 @@ void App::read_inputs() {
     if (f12 && !f12_was_down) capture_2d = true;
     f12_was_down = f12;
     bool f9 = GetForegroundWindow() == presenter.hwnd() && (GetAsyncKeyState(VK_F9) & 0x8000);
-    if (f9 && !f9_was_down && built) {   // debug snapshot of the scene on screen
+    if (((f9 && !f9_was_down) || snapshot_asked) && built) {   // debug snapshot of the scene on screen
+        snapshot_asked = false;
         CreateDirectoryA("out/snap", nullptr);
         std::string base = "out/snap/snap_" + std::to_string(built->frame);
         save_snapshot((base + ".bin").c_str(), *built, layers_shown->vram);
