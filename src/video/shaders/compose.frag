@@ -479,9 +479,13 @@ void main() {
             int y = clamp(int(q.y * float(SIZE_2D.y)), 0, SIZE_2D.y - 1);
             bool left = q.x < 0.0;
             int e = left ? 0 : SIZE_2D.x - 1, d = left ? 1 : -1;
-            vec4 a = texelFetch(layer2d_front, ivec2(e, y), 0), b = texelFetch(layer2d_front, ivec2(e + 4 * d, y), 0),
-                 c8 = texelFetch(layer2d_front, ivec2(e + 12 * d, y), 0);
-            bool even = all(lessThan(abs(a - b), vec4(0.02))) && all(lessThan(abs(a - c8), vec4(0.02)));
+            // (one colour far into the row: a ranking box 25 pixels wide is not)
+            vec4 a = texelFetch(layer2d_front, ivec2(e, y), 0);
+            bool even = true;
+            for (int k = 1; k <= 4; k++) {
+                vec4 b = texelFetch(layer2d_front, ivec2(e + k * 48 * d, y), 0);
+                even = even && all(lessThan(abs(a - b), vec4(0.02)));
+            }
             front = even ? front_layer(q) : vec4(0.0);
         }
         if (behind) {

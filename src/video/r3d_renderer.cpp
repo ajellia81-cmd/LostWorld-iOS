@@ -2457,13 +2457,21 @@ R3DRenderer::ComposePush R3DRenderer::compose_push(const Frame& f) const {
     float W = float(extent.width), H = float(extent.height);
     bool extend_back = back_layer_extended();
     float seconds = launch_seconds();
+    // The top band goes to the screen's edges as the game's HUD only over a
+    // 3D scene: the ending's staff roll is 2D alone, its lines passing
+    // through the top rows were split to the edges (the guns' sights are a
+    // few triangles of their own)
+    uint32_t scene_tris = 0;
+    if (scene_)
+        for (const R3DViewport& v : scene_->viewports) scene_tris += (v.opaque_count + v.trans_count) / 3;
+    bool hud_split = hud_edges_ && hud_band_ && scene_tris > 16;
     ComposePush pc{.scale = {lay.view_w * lay.scale / W, SCREEN_H * lay.scale / H},
                    .offset = {lay.ox / W, lay.oy / H},
                    .crosshair = {-1, -1},
                    .window = {W, H},
                    .layer2d = {lay.game_x0 / lay.view_w, SCREEN_W / lay.view_w},
                    .filter2d = {smooth_2d_ ? 1.0f : 0.0f, lay.scale},
-                   .hud = {hud_edges_ && hud_band_ ? std::max(0.0f, lay.game_x0 - hud_inset_) : 0.0f, hdr_ ? 1.0f : 0.0f, overlay_brightness_,
+                   .hud = {hud_split ? std::max(0.0f, lay.game_x0 - hud_inset_) : 0.0f, hdr_ ? 1.0f : 0.0f, overlay_brightness_,
                            extend_back ? back_layer_mode() : 0.0f},
                    .sky = {seconds, 0, sun_ && weather_.overcast * outdoor_ < 0.5f ? 1.0f : 0.0f, 0},
                    .effects = {bloom_strength_, saturation_, gamma_, 0},
