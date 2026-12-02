@@ -473,19 +473,20 @@ void main() {
             front = front_layer(q);
         } else {
             // Beside the 4:3 screen the front layers' outermost column is
-            // repeated only where the row is one colour at that edge (a fade,
-            // a band across the screen): not the edge of a picture that stops
-            // there (the TOTAL SCORE's ranking boxes were drawn out into bars)
+            // repeated only where the row reaches both edges in the same
+            // colour, evenly near this one: a fade, or a band across the
+            // whole screen (the results' banners). Not a picture that stops
+            // at one edge (the TOTAL SCORE's ranking boxes, at the left edge
+            // only, were drawn out into bars)
             int y = clamp(int(q.y * float(SIZE_2D.y)), 0, SIZE_2D.y - 1);
             bool left = q.x < 0.0;
             int e = left ? 0 : SIZE_2D.x - 1, d = left ? 1 : -1;
-            // (one colour far into the row: a ranking box 25 pixels wide is not)
             vec4 a = texelFetch(layer2d_front, ivec2(e, y), 0);
-            bool even = true;
-            for (int k = 1; k <= 4; k++) {
-                vec4 b = texelFetch(layer2d_front, ivec2(e + k * 48 * d, y), 0);
-                even = even && all(lessThan(abs(a - b), vec4(0.02)));
-            }
+            vec4 near4 = texelFetch(layer2d_front, ivec2(e + 4 * d, y), 0),
+                 near12 = texelFetch(layer2d_front, ivec2(e + 12 * d, y), 0),
+                 other = texelFetch(layer2d_front, ivec2(SIZE_2D.x - 1 - e, y), 0);
+            bool even = all(lessThan(abs(a - near4), vec4(0.02))) && all(lessThan(abs(a - near12), vec4(0.02))) &&
+                        all(lessThan(abs(a - other), vec4(0.02)));
             front = even ? front_layer(q) : vec4(0.0);
         }
         if (behind) {
