@@ -289,6 +289,7 @@ private:
     bool trans_prepass_ = true, draw_trans_ = true;
     void bind_scene_image(VkImageView view, VkImageView alpha);
     void update_atmosphere(const ScreenLayout& lay, uint32_t target_w, uint32_t target_h);
+    uint32_t scene_triangles() const;
     bool back_layer_extended() const;
     float back_layer_mode() const;
     mutable float opening_seen_ = -10.0f;   // when back_layer_mode last saw the stage start's growing window

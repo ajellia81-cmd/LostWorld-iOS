@@ -1251,15 +1251,29 @@ void R3DRenderer::add_sky_pictures(const std::vector<RgbaImage>& images) {
         upload_slot(compose_set_, 3, overlay_sampler_, src.slot, src.w, src.h, src.rgba, &overlay_images_);
 }
 
+// The 3D scene's triangles: a 2D screen (results, TOTAL SCORE, the staff
+// roll) has none but a few placeholders (the guns' sights)
+uint32_t R3DRenderer::scene_triangles() const {
+    uint32_t n = 0;
+    if (scene_)
+        for (const R3DViewport& v : scene_->viewports) n += (v.opaque_count + v.trans_count) / 3;
+    return n;
+}
+
 // The background layers continue beside the 4:3 area only while the 3D
 // scene is widened too; a small 3D window (camera effects) keeps black sides.
 // The stage start's growing window is widened (place()): the sky in it goes on
-// beside the 4:3 area as well (around the window the 3D image is black)
+// beside the 4:3 area as well (around the window the 3D image is black).
+// A 2D screen stays 4:3 like the arcade's, black beside it: what its layers
+// hold off the screen was never meant to be seen (the TOTAL SCORE's bars,
+// hidden on screen under the layers above)
 bool R3DRenderer::back_layer_extended() const {
     if (!scene_ || scene_->viewports.empty()) return true;
     int scene_priority = scene_->viewports.front().priority;
+    bool scene_3d = scene_triangles() > 16;
     for (const R3DViewport& v : scene_->viewports)
-        if ((v.priority == scene_priority && v.x <= 0.5f && v.w >= SCREEN_W - 0.5f) || growing_window(v, scene_priority))
+        if ((scene_3d && v.priority == scene_priority && v.x <= 0.5f && v.w >= SCREEN_W - 0.5f) ||
+            growing_window(v, scene_priority))
             return true;
     return false;
 }
@@ -2461,10 +2475,7 @@ R3DRenderer::ComposePush R3DRenderer::compose_push(const Frame& f) const {
     // 3D scene: the ending's staff roll is 2D alone, its lines passing
     // through the top rows were split to the edges (the guns' sights are a
     // few triangles of their own)
-    uint32_t scene_tris = 0;
-    if (scene_)
-        for (const R3DViewport& v : scene_->viewports) scene_tris += (v.opaque_count + v.trans_count) / 3;
-    bool hud_split = hud_edges_ && hud_band_ && scene_tris > 16;
+    bool hud_split = hud_edges_ && hud_band_ && scene_triangles() > 16;
     ComposePush pc{.scale = {lay.view_w * lay.scale / W, SCREEN_H * lay.scale / H},
                    .offset = {lay.ox / W, lay.oy / H},
                    .crosshair = {-1, -1},
