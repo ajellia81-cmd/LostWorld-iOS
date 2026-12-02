@@ -1219,22 +1219,35 @@ void App::compose_2d(Layers2D& out) {
         pack2d_back.apply(out.back.data() + BACK_MARGIN, BACK_W, back_raw.data(), back_raw_top.data(),
                           out.text_cells.data(), true, back_under.data());
     out.overlay_brightness = float(offset[0] + offset[1] + offset[2]) / (3 * 255.0f);
-    // The rows of the front layers that are one colour across the whole 4:3
-    // screen (a fade, a fill): only those go on beside it in a wider view,
-    // where the game drew nothing (compose.frag). Anything else stops at the
-    // 4:3 edge as it does on the arcade's screen. Four rows a texel, in the
-    // sky coordinates' first extra row from texel FRONT_EVEN_TEXEL
+    // Beside the 4:3 screen in a wider view, where the game drew nothing, a
+    // row of the front layers goes on with its edge colour only where that
+    // colour is the row's own (a fade, a fill, even with the score over it):
+    // the edge's 64 pixels all of it and at least half the row. Anything else
+    // stops at the 4:3 edge as it does on the arcade's screen (the TOTAL
+    // SCORE's rank boxes at the edge). Per row a byte in the sky coordinates'
+    // first extra row from texel FRONT_EVEN_TEXEL: 80 the left side, 160 the
+    // right, 240 both (compose.frag)
     {
+        constexpr int EDGE = 64;
         uint32_t* flags = &out.sky_coords[SCREEN_H * TileGen::SKY_COORDS_W + FRONT_EVEN_TEXEL];
         std::fill(flags, flags + SCREEN_H / 4, 0u);
+        auto cell_free = [&](int y, int x) {
+            return out.text_cells[((y / 8) * TextHD::CELLS_X + x / 8) * TextHD::CELL_TEXELS] == 0;
+        };
         for (int y = 0; y < SCREEN_H; y++) {
             const uint32_t* row = &out.front[y * SCREEN_W];
-            bool even = true;
-            for (int x = 1; x < SCREEN_W && even; x++) even = row[x] == row[0];
-            for (int c = 0; c < TextHD::CELLS_X && even; c++)
-                even = out.text_cells[((y / 8) * TextHD::CELLS_X + c) * TextHD::CELL_TEXELS] == 0;
+            uint32_t bits = 0;
+            for (int side = 0; side < 2; side++) {
+                int x0 = side ? SCREEN_W - 1 : 0, dir = side ? -1 : 1;
+                uint32_t c = row[x0];
+                bool ok = true;
+                for (int i = 0; i < EDGE && ok; i++) ok = row[x0 + dir * i] == c && cell_free(y, x0 + dir * i);
+                int same = 0;
+                for (int x = 0; x < SCREEN_W && ok; x++) same += row[x] == c;
+                if (ok && same * 2 >= SCREEN_W) bits |= 1u << side;
+            }
             static const int SHIFT[4] = {16, 8, 0, 24};   // B8G8R8A8: rows 0..3 of the texel in R, G, B, A
-            if (even) flags[y / 4] |= 255u << SHIFT[y % 4];
+            flags[y / 4] |= (bits * 80u) << SHIFT[y % 4];
         }
     }
     out.overlays = pack2d.take_new_images();

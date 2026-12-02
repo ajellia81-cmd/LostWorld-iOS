@@ -470,17 +470,18 @@ void main() {
                 front = front_layer(vec2(min(from_right, 495.5) / 496.0, q.y));
             else
                 front = vec4(0.0);
-        } else if (q.x >= 0.0 && q.x <= 1.0) {
+        } else if (inside_43) {   // (q.x is clamped to the 4:3 screen above: not a test of it)
             front = front_layer(q);
         } else {
-            // Beside the 4:3 screen the game drew nothing: its front layers go
-            // on there only on rows that are one colour across the whole 4:3
-            // screen (a fade, a fill), marked by the CPU (app.cpp compose_2d)
+            // Beside the 4:3 screen the game drew nothing: a row of its front
+            // layers goes on there only where its edge colour is the row's own
+            // (a fade, a fill), marked per side by the CPU (app.cpp compose_2d)
             int y = clamp(int(q.y * float(SIZE_2D.y)), 0, SIZE_2D.y - 1);
             vec4 flags = texelFetch(sky_coords, ivec2(FRONT_EVEN_TEXEL + y / 4, SIZE_BACK.y), 0);
             int k = y % 4;
-            bool even = (k == 0 ? flags.r : k == 1 ? flags.g : k == 2 ? flags.b : flags.a) > 0.5;
-            front = even ? front_layer(q) : vec4(0.0);
+            int sides = int(round((k == 0 ? flags.r : k == 1 ? flags.g : k == 2 ? flags.b : flags.a) * 255.0 / 80.0));
+            bool on = (sides & (p.x < pc.layer2d.x ? 1 : 2)) != 0;
+            front = on ? front_layer(q) : vec4(0.0);
         }
         if (behind) {
             // The original's scroll fog veils the 2D layers behind the 3D image
