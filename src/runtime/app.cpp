@@ -783,6 +783,9 @@ static bool load_game_rom(std::vector<uint8_t>& sound_program, std::vector<uint8
 }
 
 // The 2D layers of one vblank as the renderer takes them (App::compose_2d)
+// Where compose_2d marks the even rows of the front layers (compose.frag FRONT_EVEN_TEXEL)
+constexpr int FRONT_EVEN_TEXEL = 768;
+
 struct Layers2D {
     uint64_t frame = ~0ull;   // the vblank
     std::vector<uint8_t> vram = std::vector<uint8_t>(TILEGEN_SIZE);   // its layer memory
@@ -1190,7 +1193,16 @@ void App::compose_2d(Layers2D& out) {
         for (int x = 160; x < 336; x++)
             middle += (out.front[y * SCREEN_W + x] >> 24) != 0 ||
                       out.text_cells[((y / 8) * TextHD::CELLS_X + x / 8) * TextHD::CELL_TEXELS] != 0;
-    out.hud_band = middle * 20 < 36 * 176;
+    // And nothing crosses the band's lower edge: the HUD keeps to its rows,
+    // what moves through them (the ending's staff roll scrolling up) does not
+    // (compose.frag HUD_TOP_ROWS)
+    bool crossing = false;
+    for (int x = 0; x < SCREEN_W && !crossing; x++)
+        crossing = (out.front[31 * SCREEN_W + x] >> 24) != 0 && (out.front[32 * SCREEN_W + x] >> 24) != 0;
+    for (int c = 0; c < TextHD::CELLS_X && !crossing; c++)   // (a high-resolution letter's cell over rows 24..39)
+        crossing = out.text_cells[(3 * TextHD::CELLS_X + c) * TextHD::CELL_TEXELS] != 0 &&
+                   out.text_cells[(4 * TextHD::CELLS_X + c) * TextHD::CELL_TEXELS] != 0;
+    out.hud_band = middle * 20 < 36 * 176 && !crossing;
     int offset[3];
     TileGen::front_offset(out.vram.data(), offset);
     // Survival's start screen: the game stands still on its first frame
@@ -1207,6 +1219,24 @@ void App::compose_2d(Layers2D& out) {
         pack2d_back.apply(out.back.data() + BACK_MARGIN, BACK_W, back_raw.data(), back_raw_top.data(),
                           out.text_cells.data(), true, back_under.data());
     out.overlay_brightness = float(offset[0] + offset[1] + offset[2]) / (3 * 255.0f);
+    // The rows of the front layers that are one colour across the whole 4:3
+    // screen (a fade, a fill): only those go on beside it in a wider view,
+    // where the game drew nothing (compose.frag). Anything else stops at the
+    // 4:3 edge as it does on the arcade's screen. Four rows a texel, in the
+    // sky coordinates' first extra row from texel FRONT_EVEN_TEXEL
+    {
+        uint32_t* flags = &out.sky_coords[SCREEN_H * TileGen::SKY_COORDS_W + FRONT_EVEN_TEXEL];
+        std::fill(flags, flags + SCREEN_H / 4, 0u);
+        for (int y = 0; y < SCREEN_H; y++) {
+            const uint32_t* row = &out.front[y * SCREEN_W];
+            bool even = true;
+            for (int x = 1; x < SCREEN_W && even; x++) even = row[x] == row[0];
+            for (int c = 0; c < TextHD::CELLS_X && even; c++)
+                even = out.text_cells[((y / 8) * TextHD::CELLS_X + c) * TextHD::CELL_TEXELS] == 0;
+            static const int SHIFT[4] = {16, 8, 0, 24};   // B8G8R8A8: rows 0..3 of the texel in R, G, B, A
+            if (even) flags[y / 4] |= 255u << SHIFT[y % 4];
+        }
+    }
     out.overlays = pack2d.take_new_images();
     for (auto& img : pack2d_back.take_new_images()) out.overlays.push_back(std::move(img));
 }

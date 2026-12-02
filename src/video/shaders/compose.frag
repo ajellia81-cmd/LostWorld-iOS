@@ -53,6 +53,7 @@ layout(push_constant) uniform Compose {
 // half moves to the left edge and its right half to the right edge. The points
 // won ("200") appear from row 33 down and stay where the game puts them.
 const float HUD_TOP_ROWS = 32.0;
+const int FRONT_EVEN_TEXEL = 768;   // app.cpp: the front layers' even rows, in sky_coords
 
 const ivec2 SIZE_2D = ivec2(496, 384);
 const int BACK_MARGIN = 200;   // tilegen.h: the back layers extend beyond both sides
@@ -472,21 +473,13 @@ void main() {
         } else if (q.x >= 0.0 && q.x <= 1.0) {
             front = front_layer(q);
         } else {
-            // Beside the 4:3 screen the front layers' outermost column is
-            // repeated only where the row reaches both edges in the same
-            // colour, evenly near this one: a fade, or a band across the
-            // whole screen (the results' banners). Not a picture that stops
-            // at one edge (the TOTAL SCORE's ranking boxes, at the left edge
-            // only, were drawn out into bars)
+            // Beside the 4:3 screen the game drew nothing: its front layers go
+            // on there only on rows that are one colour across the whole 4:3
+            // screen (a fade, a fill), marked by the CPU (app.cpp compose_2d)
             int y = clamp(int(q.y * float(SIZE_2D.y)), 0, SIZE_2D.y - 1);
-            bool left = q.x < 0.0;
-            int e = left ? 0 : SIZE_2D.x - 1, d = left ? 1 : -1;
-            vec4 a = texelFetch(layer2d_front, ivec2(e, y), 0);
-            vec4 near4 = texelFetch(layer2d_front, ivec2(e + 4 * d, y), 0),
-                 near12 = texelFetch(layer2d_front, ivec2(e + 12 * d, y), 0),
-                 other = texelFetch(layer2d_front, ivec2(SIZE_2D.x - 1 - e, y), 0);
-            bool even = all(lessThan(abs(a - near4), vec4(0.02))) && all(lessThan(abs(a - near12), vec4(0.02))) &&
-                        all(lessThan(abs(a - other), vec4(0.02)));
+            vec4 flags = texelFetch(sky_coords, ivec2(FRONT_EVEN_TEXEL + y / 4, SIZE_BACK.y), 0);
+            int k = y % 4;
+            bool even = (k == 0 ? flags.r : k == 1 ? flags.g : k == 2 ? flags.b : flags.a) > 0.5;
             front = even ? front_layer(q) : vec4(0.0);
         }
         if (behind) {
