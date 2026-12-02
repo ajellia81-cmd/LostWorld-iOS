@@ -1231,9 +1231,48 @@ void App::compose_2d(Layers2D& out) {
             for (int i = a; i <= b; i++) cls[i] = c;
             x = b + 1;
         }
+        // What hangs below a moving group goes with it: the combo counter
+        // under the score ("10 / HIT! 3"), whatever the game draws there next.
+        // Rows below the band join the group while they follow it without a
+        // gap of more than 8 rows and touch its columns (24 pixels either
+        // side, the group widening to what they cover); something passing by
+        // further down or apart stays where the game puts it. The group's
+        // last row goes with its class, in rows of 2 (compose.frag HUD_ROWS_MAX)
+        constexpr int HANG_MAX = 126, HANG_GAP = 8, NEAR = 24;
+        auto occ = [&](int x, int y) {
+            return (out.front[y * SCREEN_W + x] >> 24) != 0 ||
+                   out.text_cells[((y / 8) * TextHD::CELLS_X + x / 8) * TextHD::CELL_TEXELS] != 0;
+        };
+        uint8_t bottom[SCREEN_W];
+        for (int x = 0; x < SCREEN_W; x++) bottom[x] = 32;
+        for (int x = 0; x < SCREEN_W;) {
+            if (!cls[x]) { x++; continue; }
+            uint8_t c = cls[x];
+            int a = x, b = x;
+            while (b + 1 < SCREEN_W && cls[b + 1] == c) b++;
+            x = b + 1;
+            // The columns the group may widen into: its own side, not a
+            // column another group holds
+            int lim_a = c == 1 ? 0 : 248, lim_b = c == 1 ? 247 : SCREEN_W - 1;
+            int end = 32, last = 31;
+            for (int y = 32; y < HANG_MAX && y - last <= HANG_GAP; y++) {
+                int lo = std::max(lim_a, a - NEAR), hi = std::min(lim_b, b + NEAR);
+                bool any = false;
+                for (int i = lo; i <= hi; i++) {
+                    if (!occ(i, y) || (cls[i] && cls[i] != c) || (used[i] && !cls[i])) continue;
+                    any = true;
+                    a = std::min(a, i), b = std::max(b, i);
+                }
+                if (any) last = y, end = y + 1;
+            }
+            end = std::min(HANG_MAX, (end + 1) & ~1);
+            for (int i = a; i <= b; i++)
+                if (!cls[i] || cls[i] == c) cls[i] = c, bottom[i] = uint8_t(end);
+        }
         uint8_t* bytes = reinterpret_cast<uint8_t*>(&out.sky_coords[SCREEN_H * TileGen::SKY_COORDS_W + HUD_CLASS_TEXEL]);
         static const int BYTE[4] = {2, 1, 0, 3};   // B8G8R8A8: columns 0..3 of the texel in R, G, B, A
-        for (int x = 0; x < SCREEN_W; x++) bytes[(x / 4) * 4 + BYTE[x % 4]] = cls[x] * 100;
+        for (int x = 0; x < SCREEN_W; x++)   // class in bits 0-1, the group's end row / 2 in bits 2-7
+            bytes[(x / 4) * 4 + BYTE[x % 4]] = uint8_t(cls[x] | (bottom[x] / 2) << 2);
     }
     int offset[3];
     TileGen::front_offset(out.vram.data(), offset);

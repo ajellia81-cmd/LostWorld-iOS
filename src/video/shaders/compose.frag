@@ -49,10 +49,13 @@ layout(push_constant) uniform Compose {
     vec4 crosshair2;  // xy: player 2's crosshair, like crosshair; z: sharpening (0 = off); w unused
 } pc;
 
-// Rows of the 2D screen holding the score (rows 9-30); in widescreen its left
-// half moves to the left edge and its right half to the right edge. The points
-// won ("200") appear from row 33 down and stay where the game puts them.
+// Rows of the 2D screen holding the score (rows 9-30); in widescreen its
+// groups at the left move to the left edge and those at the right to the right
+// edge, with what hangs below them (the combo counter, down to the group's
+// end row, at most HUD_ROWS_MAX). Points won elsewhere stay where the game
+// puts them (app.cpp compose_2d)
 const float HUD_TOP_ROWS = 32.0;
+const float HUD_ROWS_MAX = 126.0;
 const int FRONT_EVEN_TEXEL = 768;
 const int HUD_CLASS_TEXEL = 600;    // app.cpp: how the top band's columns move   // app.cpp: the front layers' even rows, in sky_coords
 
@@ -462,21 +465,31 @@ void main() {
         if (behind && inside_43) back = replacement_pictures(back, q * vec2(SIZE_2D), true);
         vec4 front;
         float shift = pc.hud.x;
-        if (shift > 0.0 && q.y * 384.0 < HUD_TOP_ROWS) {
+        float row = q.y * 384.0;
+        bool moved_away = false;
+        front = vec4(0.0);
+        if (shift > 0.0 && row < HUD_ROWS_MAX) {
             // The HUD's top band: its groups at the left move to the left
-            // edge, those at the right to the right edge, the rest stays
-            // (the CPU's classes per column, app.cpp compose_2d)
+            // edge, those at the right to the right edge, each down to its
+            // end row; the rest stays (the CPU's class and end row per column,
+            // app.cpp compose_2d)
             float x = (p.x - pc.layer2d.x) / pc.layer2d.y * 496.0;
-            front = vec4(0.0);
             for (int k = 0; k < 3 && front.a == 0.0; k++) {
                 float sx = k == 0 ? x + shift : k == 1 ? x - shift : x;
                 if (sx < 0.0 || sx >= 496.0) continue;
                 int col = int(sx);
                 vec4 t = texelFetch(sky_coords, ivec2(HUD_CLASS_TEXEL + col / 4, SIZE_BACK.y), 0);
                 int m = col % 4;
-                int cls = int(round((m == 0 ? t.r : m == 1 ? t.g : m == 2 ? t.b : t.a) * 255.0 / 100.0));
-                if (cls == (k == 0 ? 1 : k == 1 ? 2 : 0)) front = front_layer(vec2((sx + 0.5) / 496.0, q.y));
+                int v = int(round((m == 0 ? t.r : m == 1 ? t.g : m == 2 ? t.b : t.a) * 255.0));
+                int cls = v & 3;
+                bool in_group = cls != 0 && row < float((v >> 2) * 2);
+                if (k < 2 && in_group && cls == k + 1) front = front_layer(vec2((sx + 0.5) / 496.0, q.y));
+                if (k == 2) moved_away = in_group;
             }
+        }
+        if (front.a > 0.0 || moved_away) {
+        } else if (shift > 0.0 && row < HUD_TOP_ROWS && (q.x < 0.0 || q.x > 1.0)) {
+            // (beside the 4:3 screen in the band: only what moved there)
         } else if (q.x >= 0.0 && q.x <= 1.0) {
             front = front_layer(q);
         } else {
