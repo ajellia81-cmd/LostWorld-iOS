@@ -53,7 +53,8 @@ layout(push_constant) uniform Compose {
 // half moves to the left edge and its right half to the right edge. The points
 // won ("200") appear from row 33 down and stay where the game puts them.
 const float HUD_TOP_ROWS = 32.0;
-const int FRONT_EVEN_TEXEL = 768;   // app.cpp: the front layers' even rows, in sky_coords
+const int FRONT_EVEN_TEXEL = 768;
+const int HUD_CLASS_TEXEL = 600;    // app.cpp: how the top band's columns move   // app.cpp: the front layers' even rows, in sky_coords
 
 const ivec2 SIZE_2D = ivec2(496, 384);
 const int BACK_MARGIN = 200;   // tilegen.h: the back layers extend beyond both sides
@@ -462,14 +463,20 @@ void main() {
         vec4 front;
         float shift = pc.hud.x;
         if (shift > 0.0 && q.y * 384.0 < HUD_TOP_ROWS) {
+            // The HUD's top band: its groups at the left move to the left
+            // edge, those at the right to the right edge, the rest stays
+            // (the CPU's classes per column, app.cpp compose_2d)
             float x = (p.x - pc.layer2d.x) / pc.layer2d.y * 496.0;
-            float from_left = x + shift, from_right = x - shift;
-            if (from_left < 248.0)
-                front = front_layer(vec2(max(from_left, 0.5) / 496.0, q.y));
-            else if (from_right >= 248.0)
-                front = front_layer(vec2(min(from_right, 495.5) / 496.0, q.y));
-            else
-                front = vec4(0.0);
+            front = vec4(0.0);
+            for (int k = 0; k < 3 && front.a == 0.0; k++) {
+                float sx = k == 0 ? x + shift : k == 1 ? x - shift : x;
+                if (sx < 0.0 || sx >= 496.0) continue;
+                int col = int(sx);
+                vec4 t = texelFetch(sky_coords, ivec2(HUD_CLASS_TEXEL + col / 4, SIZE_BACK.y), 0);
+                int m = col % 4;
+                int cls = int(round((m == 0 ? t.r : m == 1 ? t.g : m == 2 ? t.b : t.a) * 255.0 / 100.0));
+                if (cls == (k == 0 ? 1 : k == 1 ? 2 : 0)) front = front_layer(vec2((sx + 0.5) / 496.0, q.y));
+            }
         } else if (q.x >= 0.0 && q.x <= 1.0) {
             front = front_layer(q);
         } else {

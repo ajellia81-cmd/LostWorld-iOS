@@ -785,6 +785,8 @@ static bool load_game_rom(std::vector<uint8_t>& sound_program, std::vector<uint8
 // The 2D layers of one vblank as the renderer takes them (App::compose_2d)
 // Where compose_2d marks the even rows of the front layers (compose.frag FRONT_EVEN_TEXEL)
 constexpr int FRONT_EVEN_TEXEL = 768;
+// Where it puts how the top band's columns move (compose.frag HUD_CLASS_TEXEL)
+constexpr int HUD_CLASS_TEXEL = 600;
 
 struct Layers2D {
     uint64_t frame = ~0ull;   // the vblank
@@ -1202,7 +1204,37 @@ void App::compose_2d(Layers2D& out) {
     for (int c = 0; c < TextHD::CELLS_X && !crossing; c++)   // (a high-resolution letter's cell over rows 24..39)
         crossing = out.text_cells[(3 * TextHD::CELLS_X + c) * TextHD::CELL_TEXELS] != 0 &&
                    out.text_cells[(4 * TextHD::CELLS_X + c) * TextHD::CELL_TEXELS] != 0;
-    out.hud_band = middle * 20 < 36 * 176 && !crossing;
+    (void)middle;
+    out.hud_band = !crossing;
+    // What of the band goes where: each group of columns with something in
+    // the band (gaps under 24 pixels joined) moves to the left edge when it
+    // lies in the left part (starts left of 160, ends left of 248), to the
+    // right edge mirrored, and stays where it is otherwise (the boss's name
+    // plate across the middle). One byte per column, in the sky coordinates'
+    // first extra row from texel HUD_CLASS_TEXEL (compose.frag)
+    {
+        bool used[SCREEN_W];
+        for (int x = 0; x < SCREEN_W; x++) {
+            used[x] = false;
+            for (int y = 0; y < 32 && !used[x]; y++) used[x] = (out.front[y * SCREEN_W + x] >> 24) != 0;
+            for (int r = 0; r < 4 && !used[x]; r++) used[x] = out.text_cells[(r * TextHD::CELLS_X + x / 8) * TextHD::CELL_TEXELS] != 0;
+        }
+        uint8_t cls[SCREEN_W] = {};
+        for (int x = 0; x < SCREEN_W;) {
+            if (!used[x]) { x++; continue; }
+            int a = x, b = x, gap = 0;
+            for (int i = x + 1; i < SCREEN_W && gap < 24; i++) {
+                if (used[i]) b = i, gap = 0;
+                else gap++;
+            }
+            uint8_t c = a < 160 && b < 248 ? 1 : a >= 336 && b >= 248 ? 2 : 0;
+            for (int i = a; i <= b; i++) cls[i] = c;
+            x = b + 1;
+        }
+        uint8_t* bytes = reinterpret_cast<uint8_t*>(&out.sky_coords[SCREEN_H * TileGen::SKY_COORDS_W + HUD_CLASS_TEXEL]);
+        static const int BYTE[4] = {2, 1, 0, 3};   // B8G8R8A8: columns 0..3 of the texel in R, G, B, A
+        for (int x = 0; x < SCREEN_W; x++) bytes[(x / 4) * 4 + BYTE[x % 4]] = cls[x] * 100;
+    }
     int offset[3];
     TileGen::front_offset(out.vram.data(), offset);
     // Survival's start screen: the game stands still on its first frame
